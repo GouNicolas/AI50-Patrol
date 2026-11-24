@@ -8,7 +8,10 @@ import os
 import glob
 import importlib.util
 
-from clustering import choisir_destination
+import colorsys
+import statistics
+
+from choix import choisir_destination
 
 # config de la simu
 LARGEUR, HAUTEUR = 1000, 700
@@ -26,8 +29,9 @@ FPS = 120
 TEMPS_SIMULATION = 50 # en sec
 TEMPS_MAX = 10 # temps pr passer du vert au rouge
 
-VITESSE_AGENTS = 5
+VITESSE_AGENTS = 10
 
+derniers_passages_liaisons = {}
 
 class Liaison:
     def __init__(self, noeud_cible, poids):
@@ -47,6 +51,33 @@ class Noeud:
     def position(self):
         return self.x, self.y
 
+def affichage_stat_agent(L):
+    for k in range(10):
+
+        print(k)
+        print("moy : ", statistics.mean(L[k]))
+        print("med : ", statistics.median(L[k]))
+        print("max : ", max(L[k]))
+        print("min : ", min(L[k]))
+
+
+        plt.plot(L[k], marker='o', linestyle='-', color='b', label='Valeurs')
+
+        # 2. Personnaliser le graphique
+        plt.title("Visualisation des valeurs de la liste")
+        plt.xlabel("Index (Position dans la liste)")
+        plt.ylabel("Valeurs / Notes")
+        plt.grid(True) # Ajoute un quadrillage de fond
+        plt.legend()
+
+        # 3. Afficher le graphique à l'écran
+        plt.show()
+
+        print()
+
+tested = 0
+INFO_test = [[], [], [], [], [], [], [], [], [], []]
+affichage_stat = False
 
 class Agent:
     def __init__(self, id, noeud_depart):
@@ -56,6 +87,12 @@ class Agent:
         self.x = noeud_depart.x
         self.y = noeud_depart.y
         self.vitesse = 10
+
+        #RAJOUT : color les agents
+        nonbre_or = 0.618033988749895
+        teinte = (id * nonbre_or) % 1.0
+        r, g, b = colorsys.hsv_to_rgb(teinte, 0.9, 1.0)
+        self.couleur = (int(r * 255), int(g * 255), int(b * 255))
 
         self.temps_trajet_total = 0
         self.temps_trajet_ecoule = 0
@@ -75,6 +112,20 @@ class Agent:
         self.y = self.noeud_depart_trajet.y + (self.destination.y - self.noeud_depart_trajet.y) * ratio
 
         if ratio >= 1.0:
+            global affichage_stat, tested, INFO_test
+            if affichage_stat:
+                tested += 1
+                INFO_test[self.id].append(self.destination.temps_non_visite)
+                if tested %1500 == 0:
+                    affichage_stat_agent(INFO_test)
+
+
+
+            #RAJOU : color ls arrete
+            global derniers_passages_liaisons
+            cle_arc = tuple(sorted([self.noeud_depart_trajet.id, self.destination.id]))
+            derniers_passages_liaisons[cle_arc] = self.couleur
+
             self.x, self.y = self.destination.x, self.destination.y
             self.noeud_actuel = self.destination
 
@@ -152,7 +203,13 @@ def ouvrir_graphe(chemin):
 
             i, j = valeurs
 
-            poids = math.dist(Positions[i], Positions[j])
+            # RAJOUT : si poid dans fichier on l'utilise
+            poids_attr = element.get("Weight")
+            if poids_attr is not None:
+                poids = float(poids_attr.strip())
+            else:
+                poids = math.dist(Positions[i], Positions[j])
+
             poids = max(poids, 0.001)
 
             Noeuds[i].liaisons.append(Liaison(Noeuds[j], poids))
@@ -185,6 +242,30 @@ def creer_graphe(nb_noeuds):
         y = random.randint(80, HAUTEUR - 80)
         Noeuds.append(Noeud(i, x, y))
 
+    # RAJOUT : on fait en sorte que chaq point soi accessible
+    noeuds_relies = [Noeuds[0]]
+    noeuds_restants = set(Noeuds[1:])
+
+    while noeuds_restants:
+        meilleur_n = None
+        meilleur_autre = None
+        min_d = float("inf")
+
+        for n in noeuds_restants:
+            for autre in noeuds_relies:
+                d = distance(n, autre)
+                if d < min_d:
+                    min_d = d
+                    meilleur_n = n
+                    meilleur_autre = autre
+
+        poids = round(random.uniform(1.0, 5.0), 1)
+        meilleur_n.liaisons.append(Liaison(meilleur_autre, poids))
+        meilleur_autre.liaisons.append(Liaison(meilleur_n, poids))
+
+        noeuds_relies.append(meilleur_n)
+        noeuds_restants.remove(meilleur_n)
+
     for n in Noeuds:
         Candidats = []
         for autre in Noeuds:
@@ -196,6 +277,9 @@ def creer_graphe(nb_noeuds):
         Candidats.sort(key=lambda item: item[1])
 
         for voisin, dist_visuelle in Candidats[:MAX_VOISINS]:
+            if len(n.liaisons) >= MAX_VOISINS:
+                break
+
             poids = round(random.uniform(1.0, 5.0), 1)
 
             if not any(l.cible == voisin for l in n.liaisons):
@@ -206,19 +290,25 @@ def creer_graphe(nb_noeuds):
     return Noeuds
 
 
-def afficher_liaisons(screen, noeuds):
-    Arcs_dessines = set()
+#RAJOUT modifier couleur agent
+def afficher_liaisons(screen, noeuds, agents):
+    Arcs_dessines  = set()
+
     for n in noeuds:
         for l in n.liaisons:
             cle = tuple(sorted([n.id, l.cible.id]))
-            if cle not in Arcs_dessines:
-                pygame.draw.line(screen, (60, 60, 60), n.position(), l.cible.position(), 1)
-                Arcs_dessines.add(cle)
+            if cle not in Arcs_dessines :
+                # modif en fonc de l'agent
+                couleur_arc = derniers_passages_liaisons.get(cle, (60, 60, 60))
+                epaisseur = 2 if cle in derniers_passages_liaisons else 1
+
+                pygame.draw.line(screen, couleur_arc, n.position(), l.cible.position(), epaisseur)
+                Arcs_dessines .add(cle)
 
 
-def afficher_graphe(screen, noeuds, font):
+def afficher_graphe(screen, noeuds, agents, font):
     if AFFICHER_LIAISONS:
-        afficher_liaisons(screen, noeuds)
+        afficher_liaisons(screen, noeuds, agents)
 
     for n in noeuds:
         ratio = min(n.temps_non_visite / TEMPS_MAX, 1.0)
@@ -235,7 +325,7 @@ def afficher_graphe(screen, noeuds, font):
 def afficher_agents(screen, agents, font):
     for a in agents:
         pos = (int(a.x), int(a.y))
-        pygame.draw.circle(screen, (50, 120, 255), pos, RAYON_AGENT)
+        pygame.draw.circle(screen, a.couleur, pos, RAYON_AGENT)
 
         txt = font.render(f"a{a.id}", True, (255, 255, 255))
         screen.blit(txt, (a.x + 10, a.y))
@@ -394,14 +484,15 @@ def afficher_bilan(nom, resultats):
 #AJOUT
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-
-def visualiser_resultats(Resultats, graph=False, mode=1):
+#RAJOUT : affichage des nom des graf
+def visualiser_resultats(Resultats, noms_graphes=False, graph=False, mode=1):
     if not graph:
         return
 
     algos = list(Resultats.keys())
 
     if mode == 1:
+        # MODE 1 : 2 abscisses (Idleness Moyenne et Maximum) avec des échelles séparées (twinx)
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
         num_algos = len(algos)
         colors = plt.cm.tab10(range(num_algos))
@@ -461,6 +552,9 @@ def visualiser_resultats(Resultats, graph=False, mode=1):
             # Courbe max et zone remplie
             ax.plot(tests, maximums, linestyle='-', color=couleur, alpha=0.8, label=f"{nom_algo} (Maximum)")
             ax.fill_between(tests, 0, maximums, color=couleur, alpha=0.12)
+
+            ax.set_xticks(tests)
+            ax.set_xticklabels(noms_graphes, rotation=30, ha='right')
 
         ax.set_title("Évolution de l'Idleness (Moyenne et Maximum) sur les tests de graphes")
         ax.set_xlabel("Numéro du Graphe / Test")
@@ -569,7 +663,8 @@ def comparer_algorithmes(graph, mode):
     print("\nbilan final")
     for nom_algo, _ in Algos:
         afficher_bilan(nom_algo, Resultats[nom_algo])
-    visualiser_resultats(Resultats, graph, 1)
+    Noms_graphes = [nom for nom, _ in Jeux_graphes]
+    visualiser_resultats(Resultats, noms_graphes=Noms_graphes, graph=graph, mode=mode)
 
 
 # =========================
@@ -599,12 +694,14 @@ def lancer_algo():
 
     Agents = creer_agents(Noeuds, NB_AGENTS)
 
+    """
     for agent in Agents:
         print(
             f"Après init : agent {agent.id}, "
             f"position={agent.noeud_actuel.id}, "
             f"destination={agent.destination.id if agent.destination else None}"
         )
+    """
 
     running = True
     while running:
@@ -627,7 +724,7 @@ def lancer_algo():
             a.avancer(dt)
 
         screen.fill((25, 25, 25))
-        afficher_graphe(screen, Noeuds, font_noeuds)
+        afficher_graphe(screen, Noeuds, Agents, font_noeuds)
         afficher_agents(screen, Agents, font_agents)
 
         pygame.display.flip()
@@ -793,6 +890,6 @@ def rapport_createur():
     plt.show()
 
 if __name__ == "__main__":
-    comparer_algorithmes(graph=True, mode=2)
-    #lancer_algo()
+    #comparer_algorithmes(graph=True, mode=2)
+    lancer_algo()
     #rapport_createur()
