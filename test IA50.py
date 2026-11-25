@@ -11,7 +11,7 @@ import importlib.util
 import colorsys
 import statistics
 
-from choix import choisir_destination
+from boucle_genetique_2 import choisir_destination
 
 # config de la simu
 LARGEUR, HAUTEUR = 1000, 700
@@ -588,12 +588,12 @@ def comparer_algorithmes(graph, mode):
         return
 
     Fichiers_graphes = sorted(
-        glob.glob(os.path.join(Dossier, "*.graph"))
+        glob.glob(os.path.join(Dossier, "**", "*.graph"), recursive=True)
     )
 
     nb_aleatoires = simpledialog.askinteger(
         "graphes alea",
-        "combiens de graphes alea ?",
+        "combiens de graphes généré aleatoirement ?",
         initialvalue=0,
         minvalue=0,
         parent=fenetre
@@ -624,7 +624,7 @@ def comparer_algorithmes(graph, mode):
 
     for chemin in Fichiers_graphes:
         graphe = ouvrir_graphe(chemin)
-        Jeux_graphes.append((os.path.basename(chemin), graphe))
+        Jeux_graphes.append((os.path.relpath(chemin, Dossier), graphe))
 
     for i in range(nb_aleatoires):
         random.seed(2000 + i)
@@ -763,7 +763,7 @@ def rapport_createur():
         return
 
     Fichiers_graphes = sorted(
-        glob.glob(os.path.join(Dossier, "*.graph"))
+        glob.glob(os.path.join(Dossier, "**", "*.graph"), recursive=True)
     )
 
     # tu peux en selectioner autant que tu veux mtn
@@ -788,7 +788,7 @@ def rapport_createur():
 
     for chemin in Fichiers_graphes:
         graphe = ouvrir_graphe(chemin)
-        Jeux_graphes.append((os.path.basename(chemin), graphe))
+        Jeux_graphes.append((os.path.relpath(chemin, Dossier), graphe))
 
     for i in range(nb_aleatoires):
         random.seed(2000 + i)
@@ -890,6 +890,6 @@ def rapport_createur():
     plt.show()
 
 if __name__ == "__main__":
-    #comparer_algorithmes(graph=True, mode=2)
-    lancer_algo()
+    comparer_algorithmes(graph=True, mode=2)
+    #lancer_algo()
     #rapport_createur()
