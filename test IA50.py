@@ -88,7 +88,7 @@ class Agent:
         self.y = noeud_depart.y
         self.vitesse = 10
 
-        #RAJOUT : color les agents
+        #RAJOUT : colore les agents avec des couleurs différentes
         nonbre_or = 0.618033988749895
         teinte = (id * nonbre_or) % 1.0
         r, g, b = colorsys.hsv_to_rgb(teinte, 0.9, 1.0)
@@ -107,7 +107,7 @@ class Agent:
         self.temps_trajet_ecoule += dt
         ratio = min(self.temps_trajet_ecoule / self.temps_trajet_total, 1.0)
 
-        # deplacement visuel
+        # déplacement visuel
         self.x = self.noeud_depart_trajet.x + (self.destination.x - self.noeud_depart_trajet.x) * ratio
         self.y = self.noeud_depart_trajet.y + (self.destination.y - self.noeud_depart_trajet.y) * ratio
 
@@ -121,7 +121,7 @@ class Agent:
 
 
 
-            #RAJOU : color ls arrete
+            #RAJOUT : colore les arêtes
             global derniers_passages_liaisons
             cle_arc = tuple(sorted([self.noeud_depart_trajet.id, self.destination.id]))
             derniers_passages_liaisons[cle_arc] = self.couleur
@@ -203,7 +203,7 @@ def ouvrir_graphe(chemin):
 
             i, j = valeurs
 
-            # RAJOUT : si poid dans fichier on l'utilise
+            # RAJOUT : si poids dans le fichier, on l'utilise
             poids_attr = element.get("Weight")
             if poids_attr is not None:
                 poids = float(poids_attr.strip())
@@ -242,7 +242,7 @@ def creer_graphe(nb_noeuds):
         y = random.randint(80, HAUTEUR - 80)
         Noeuds.append(Noeud(i, x, y))
 
-    # RAJOUT : on fait en sorte que chaq point soi accessible
+    # RAJOUT : on fait en sorte que chaque point soit accessible
     noeuds_relies = [Noeuds[0]]
     noeuds_restants = set(Noeuds[1:])
 
@@ -337,7 +337,7 @@ def creer_agents(noeuds, nb_agents):
         start = random.choice(noeuds)
         a = Agent(i, start)
         a.vitesse = VITESSE_AGENTS
-        # supr choisir_destination(a, Agents, TEMPS_SIMULATION) car inutil + chiant avec les prog qui veult des init
+        # supr choisir_destination(a, Agents, TEMPS_SIMULATION) car inutil + chiant avec les prog qui veulent des init
         Agents.append(a)
     return Agents
 
@@ -365,7 +365,7 @@ def charger_algorithme(chemin, numero):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    return module #return modul et pas juste la fonction
+    return module #return module et pas juste la fonction
 
 
 def executer_test(noeuds_base, positions_depart, algo, graine, temps_simulation, inclure_intervalles=False):
@@ -407,13 +407,13 @@ def executer_test(noeuds_base, positions_depart, algo, graine, temps_simulation,
 
         #temps_ecoule += dt
 
-        #AJOUT : on cherche le temps du prochain event (agent qui trouv dest)
+        #AJOUT : on cherche le temps du prochain event (agent qui trouve dest)
         prochain_temps = temps_simulation
         for agent in Agents:
             if agent.destination is not None:
                 temps_restant = agent.temps_trajet_total - agent.temps_trajet_ecoule
 
-                # pour empécher pes dt = 0 à cause d'arondit de float
+                # pour empecher pes dt = 0 à cause d'arrondi de float
                 if temps_restant <= 0:
                     agent.avancer(temps_restant) # Nettoie et met l'agent à sa destination
                 else:
@@ -484,7 +484,7 @@ def afficher_bilan(nom, resultats):
 #AJOUT
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-#RAJOUT : affichage des nom des graf
+#RAJOUT : affichage des noms des graphes
 def visualiser_resultats(Resultats, noms_graphes=False, graph=False, mode=1):
     if not graph:
         return
@@ -566,7 +566,7 @@ def visualiser_resultats(Resultats, noms_graphes=False, graph=False, mode=1):
 #fin AJOUT
 
 def init_modul(module_algo):
-    # AJOUT : réinnitialisation des var glob du fichier emcapsulé
+    # AJOUT : réinitialisation des var glob du fichier encapsulé
     if hasattr(module_algo, 'initialise'):
         module_algo.initialise = False
     if hasattr(module_algo, 'circuits_agents'):
@@ -602,7 +602,7 @@ def comparer_algorithmes(graph, mode):
         fenetre.destroy()
         return
 
-    # tu peux en selectioner autant que tu veux mtn
+    # Selection des algoritmes (pas de limite)
     Fichiers_algos = filedialog.askopenfilenames(
         title="choisire les algos python a comparer",
         filetypes=[("fichiers python", "*.py")],
@@ -612,7 +612,7 @@ def comparer_algorithmes(graph, mode):
     fenetre.destroy()
 
     if len(Fichiers_algos) < 2:
-        print("fo au moins 2 fichiez .py pr comparer")
+        print("il faut au moins 2 fichiez .py pour comparer")
         return
 
     Algos = [

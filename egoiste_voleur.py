@@ -26,7 +26,7 @@ def initialisation(ag_lst):
     if not ag_lst:
         return
 
-    # recup de tou les nds accessibles depuis les agts
+    # recupération de tous les nœuds accessibles depuis les agents
     tous_nd = set()
     file_att = deque(
         a.noeud_actuel for a in ag_lst
@@ -44,16 +44,16 @@ def initialisation(ag_lst):
 
     nd_lst = list(tous_nd)
     if not nd_lst:
-        print("[debug erreur]aucun noeud truv !")
+        print("[debug erreur]aucun noeud trouve !")
         return
 
     nb_ag = len(ag_lst)
     if nb_ag > len(nd_lst):
-        print("attention : plu d'agent ke de noeud")
+        print("attention : plus d'agent que de noeud")
 
     ag_tries = sorted(ag_lst, key=lambda a: a.id)
 
-    # Dijkstra globale stricte
+    # Dijkstra global strict
     def calc_tt_dist(nd_cib):
         d_dict = {}
         c_dict = {}
@@ -90,7 +90,7 @@ def initialisation(ag_lst):
 
     dist_gl, chem_gl = calc_tt_dist(nd_lst)
 
-    # selection des graines les plus eloignees
+    # selection des graines les plus eloignées
     prem_dep = next(
         (a.noeud_actuel for a in ag_tries if a.noeud_actuel in nd_lst),
         nd_lst[0]

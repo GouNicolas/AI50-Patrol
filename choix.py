@@ -7,13 +7,13 @@ def choisir_destination(self, agents, TEMPS_SIMULATION):
         voisin = liaison.cible
         poids = liaison.poids
 
-        # scor du poids
+        # Score du poids
         score_poids = 1.0 / (poids + 1e-5)
 
-        # temps ecoule
+        # Temps écoulé
         score_temps = voisin.temps_non_visite / TEMPS_SIMULATION
 
-        # penalite otre agent
+        # Pénalité autre agent
         penalite = sum(
             0.5 for a in agents
             if a != self and a.destination == voisin
