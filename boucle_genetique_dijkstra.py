@@ -269,6 +269,8 @@ def _evolution(N, D, nb_agents, run, t_fin):
     historique_idleness = []
 
     for generation in range(NB_GENERATIONS):
+        time_gen = time.time()
+        print("Time start generation", generation, time_gen)
         ordre = sorted(range(len(population)), key=scores.__getitem__)
         tete = ordre[0]
         historique_idleness.append(scores[tete][0])
@@ -297,6 +299,7 @@ def _evolution(N, D, nb_agents, run, t_fin):
         nouvelle_pop = [[b[:] for b in population[k]] for k in ordre[:NB_ELITES]]
         nouveaux_scores = [scores[k] for k in ordre[:NB_ELITES]]
 
+        print("Time while", generation, time.time() - time_gen)
         while len(nouvelle_pop) < TAILLE_POPULATION:
             # sélection par tournoi
             candidats = random.sample(
@@ -316,6 +319,7 @@ def _evolution(N, D, nb_agents, run, t_fin):
 
             nouvelle_pop.append(enfant)
             nouveaux_scores.append(_evaluer(enfant, D, nb_agents))
+            print("Time end generation", generation, time.time() - time_gen)
 
         population = nouvelle_pop
         scores = nouveaux_scores
