@@ -11,7 +11,8 @@ import importlib.util
 import colorsys
 import statistics
 
-from boucle_genetique_2 import choisir_destination
+
+from boucle_genetique_clustering import choisir_destination
 
 # config de la simu
 LARGEUR, HAUTEUR = 1000, 700
@@ -27,7 +28,7 @@ RAYON_AGENT = 8
 FPS = 120
 
 TEMPS_SIMULATION = 50 # en sec
-TEMPS_MAX = 10 # temps pr passer du vert au rouge
+TEMPS_MAX = 30 # temps pr passer du vert au rouge
 
 VITESSE_AGENTS = 10
 
@@ -439,7 +440,10 @@ def executer_test(noeuds_base, positions_depart, algo, graine, temps_simulation,
 
     Intervalles = []
     for n in Noeuds:
+        
         Intervalles.extend(n.temps_visites)
+        if n.temps_non_visite > 0:
+            Intervalles.append(n.temps_non_visite) #ajout des temps entre le dernier passage et la fin du chrono
 
     if not Intervalles:
         if inclure_intervalles:
@@ -715,6 +719,7 @@ def lancer_algo():
         dt = clock.get_time() / 1000.0
         temps_simu += dt
 
+
         for n in Noeuds:
             n.temps_non_visite += dt
 
@@ -738,6 +743,8 @@ def lancer_algo():
     Temps_attente = []
     for n in Noeuds:
         Temps_attente.extend(n.temps_visites)
+        if n.temps_non_visite > 0:
+            Temps_attente.append(n.temps_non_visite) #ajout des temps entre le dernier passage et la fin du chrono
 
     if Temps_attente:
         moy = sum(Temps_attente) / len(Temps_attente)
