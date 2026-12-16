@@ -440,6 +440,10 @@ def executer_test(noeuds_base, positions_depart, algo, graine, temps_simulation,
     Intervalles = []
     for n in Noeuds:
         Intervalles.extend(n.temps_visites)
+        
+        if n.temps_non_visite > 0:
+            Intervalles.append(n.temps_non_visite) #ajout des temps entre le dernier passage et la fin du chrono
+
 
     if not Intervalles:
         if inclure_intervalles:
