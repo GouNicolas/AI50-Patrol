@@ -3,7 +3,7 @@ import math
 import heapq
 import itertools
 
-# circuit unique partage par tou les agent
+# circuit unique partage par tous les agents
 circuit_global = []
 objectifs_agents = {}
 initialise = False
@@ -19,7 +19,7 @@ def initialisation(agents):
     if not agents:
         return
 
-    # 1. recup de tou les noeud accessible depuis les agent
+    # 1. recupération de tous les noeuds accessible depuis les agents
     tous_noeuds = set()
     file = deque(
         a.noeud_actuel for a in agents
@@ -46,7 +46,7 @@ def initialisation(agents):
     if len(agents) > len(noeuds):
         print("attention : plus d'agent que de noeud")
 
-    # 2. calcul des plus court chemin avec dijkstra pour tout le graphe
+    # 2. calcul des plus courts chemins avec dijkstra pour tout le graphe
     distances = {}
     chemins = {}
     compteur = itertools.count()
@@ -131,7 +131,7 @@ def initialisation(agents):
                     tour[i:j + 1] = reversed(tour[i:j + 1])
                     amelioration = True
 
-    # 4. developpement de la boucle avec refermeture propre
+    # 4. développement de la boucle avec fermeture propre
     parcours = []
 
     for i in range(len(tour)):
@@ -171,7 +171,7 @@ def initialisation(agents):
         # distance cible de cet agent le long du circuit
         distance_cible = (i * longueur_totale) / nb_agents
 
-        # trouver le segment exact ou se trouve cette distance
+        # trouver le segment exact où se trouve cette distance
         segment_choisi = segments[-1]
         for seg in segments:
             j, u, v, poids, start_dist = seg
@@ -186,7 +186,7 @@ def initialisation(agents):
         # objectif suivant dans le circuit
         objectifs_agents[agent.id] = (j + 1) % n_etapes
 
-        # positionnement direct sur l'arete entre u et v
+        # positionnement direct sur l'arête entre u et v
         agent.noeud_actuel = u
         agent.noeud_depart_trajet = u
         agent.destination = v
@@ -236,12 +236,12 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     cible = circuit_global[idx]
 
-    # securite : si la cible est egale au noeud actuel, on avance direct l'index
+    # securite : si la cible est égale au nœud actuel, on avance direct l'index
     if noeud_actuel == cible:
         idx = (idx + 1) % nb_etapes
         cible = circuit_global[idx]
 
-    # si l'agent est arrive a sa cible, passer a l'etape suivante sur le circuit global
+    # si l'agent est arrivé à sa cible, passer à l'étape suivante sur le circuit global
     if noeud_actuel == cible:
         idx = (idx + 1) % nb_etapes
         cible = circuit_global[idx]

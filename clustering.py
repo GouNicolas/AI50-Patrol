@@ -25,7 +25,7 @@ def initialisation(agents):
     if not agents:
         return
 
-    # 1. recup de tou les noeud accessible depuis les agent
+    # 1. recupération de tous les nœuds accessibles depuis les agents
     tous_noeuds = set()
     file = deque(
         a.noeud_actuel for a in agents
@@ -52,7 +52,7 @@ def initialisation(agents):
     if len(agents) > len(noeuds):
         print("attention : plus d'agent que de noeud")
 
-    # 2. choix des point de depart eloigne
+    # 2. choix des points de depart éloigné
     nb_clusters = min(len(agents), len(noeuds))
 
     premier_depart = next(
@@ -75,7 +75,7 @@ def initialisation(agents):
 
         graines.append(suivant)
 
-    # 3. repartition des clusteur en bfs
+    # 3. Répartition des clusters en bfs
     groupes = {a.id: set() for a in agents}
     proprietaire = {}
     file = deque()
@@ -83,7 +83,7 @@ def initialisation(agents):
     for i, agent in enumerate(agents):
         depart = graines[i % len(graines)]
 
-        # si 2 agent ont le meme depart ils partagent le clusteur
+        # si 2 agents ont le même depart, ils partagent le cluster
         if depart not in proprietaire:
             proprietaire[depart] = agent.id
             groupes[agent.id].add(depart)
@@ -100,7 +100,7 @@ def initialisation(agents):
                 groupes[id_agent].add(voisin)
                 file.append((voisin, id_agent))
 
-    # associe les agent qui partagent un meme depart au meme groupe
+    # associe les agents qui partagent un même depart au meme groupe
     for agent in agents:
         depart = graines[agents.index(agent) % len(graines)]
         id_proprietaire = proprietaire.get(depart)
@@ -108,7 +108,7 @@ def initialisation(agents):
         if id_proprietaire is not None and id_proprietaire != agent.id:
             groupes[agent.id] = groupes[id_proprietaire].copy()
 
-    # 4. boucle dfs pr chaq clusteur
+    # 4. boucle dfs pour chaque cluster
     def construire_parcours(depart, groupe):
         if len(groupe) <= 1:
             return [depart]
@@ -199,7 +199,7 @@ def initialisation(agents):
                         tour[i:j + 1] = reversed(tour[i:j + 1])
                         amelioration = True
 
-        # recontruction du parcours reel
+        # reconstruction du parcours reel
         parcours = [tour[0]]
 
         for i in range(len(tour)):
@@ -222,7 +222,7 @@ def initialisation(agents):
 
         return parcours
 
-    # 5. assignasion des circuit + tp des bot
+    # 5. assignation des circuits + tp des bot
     for agent in agents:
         depart = graines[agents.index(agent) % len(graines)]
         id_cluster = proprietaire.get(depart, agent.id)
@@ -280,14 +280,14 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
     if idx >= len(circuit):
         idx = 1
 
-    # si l'agent est arrive a sa cible, passer a l'etape suivante
+    # si l'agent est arrivé à sa cible, passer à l'étape suivante
     if noeud_actuel == circuit[idx]:
         idx = (idx + 1) % len(circuit)
 
         if idx == 0:
             idx = 1
 
-    # si l'index ne correspond pas a la position reelle, chercher la prochaine occurrence
+    # si l'index ne correspond pas à la position réelle, chercher la prochaine occurrence
     elif circuit[idx - 1] != noeud_actuel:
         positions = [
             i for i, noeud in enumerate(circuit)
@@ -302,7 +302,7 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     cible = circuit[idx]
 
-    # verif si cible accessible direct
+    # verifier si la cible est accessible directement
     liaison_trouvee = next(
         (l for l in noeud_actuel.liaisons if l.cible == cible),
         None
