@@ -12,7 +12,7 @@ import colorsys
 import statistics
 
 
-from boucle_genetique_clustering import choisir_destination
+from algorithme.boucle_genetique_clustering import choisir_destination
 
 # config de la simu
 LARGEUR, HAUTEUR = 1000, 700

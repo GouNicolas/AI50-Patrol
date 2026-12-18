@@ -28,7 +28,4 @@ def choisir_destination(self, agents, TEMPS_SIMULATION):
             meilleure_liaison = liaison
 
     if meilleure_liaison:
-        self.destination = meilleur_noeud
-        self.noeud_depart_trajet = self.noeud_actuel
-        self.temps_trajet_total = meilleure_liaison.poids / self.vitesse
-        self.temps_trajet_ecoule = 0.0
+        self.partir_vers(meilleure_liaison)

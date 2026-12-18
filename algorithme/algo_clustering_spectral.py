@@ -353,13 +353,7 @@ def initialisation(agents):
                 objectifs_agents[agent.id] = 1 if len(circuit) > 1 else 0
 
                 # tp au depart du circuit
-                agent.noeud_actuel = circuit[0]
-                agent.x = circuit[0].x
-                agent.y = circuit[0].y
-                agent.destination = None
-                agent.noeud_depart_trajet = circuit[0]
-                agent.temps_trajet_total = 0.0
-                agent.temps_trajet_ecoule = 0.0
+                agent.set_position_depart(circuit[0])
 
 
 def _doit_initialiser(agents):
@@ -450,11 +444,4 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     objectifs_agents[agent.id] = idx
 
-    agent.destination = cible
-    agent.noeud_depart_trajet = noeud_actuel
-    agent.temps_trajet_total = (
-        liaison_trouvee.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liaison_trouvee)

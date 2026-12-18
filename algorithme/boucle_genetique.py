@@ -378,13 +378,7 @@ def initialisation(agents):
 
             # tp à la position espacée sur la boucle
             noeud = circuit[p]
-            agent.noeud_actuel = noeud
-            agent.x = noeud.x
-            agent.y = noeud.y
-            agent.destination = None
-            agent.noeud_depart_trajet = noeud
-            agent.temps_trajet_total = 0.0
-            agent.temps_trajet_ecoule = 0.0
+            agent.set_position_depart(noeud)
 
         for i in boucle:
             clusters_noeuds[noeuds[i]] = i_boucle
@@ -465,11 +459,4 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     objectifs_agents[agent.id] = idx
 
-    agent.destination = cible
-    agent.noeud_depart_trajet = noeud_actuel
-    agent.temps_trajet_total = (
-        liaison_trouvee.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liaison_trouvee)

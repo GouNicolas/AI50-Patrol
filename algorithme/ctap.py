@@ -131,6 +131,4 @@ def choisir_destination(self, agents, TEMPS_SIMULATION):
         self.destination = None
         return
 
-    self.destination, self.noeud_depart_trajet = cible, curseur
-    self.temps_trajet_total = liaison.poids / self.vitesse
-    self.temps_trajet_ecoule = 0.0
+    self.partir_vers(liaison)

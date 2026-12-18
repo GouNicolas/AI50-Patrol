@@ -2,7 +2,6 @@ import heapq
 import itertools
 import os
 from collections import deque
-from matplotlib import pyplot as plt
 
 # =====================================================================
 # Choix de l'algo de clustering : "bfs" | "kmedoids" | "louvain"
@@ -10,7 +9,6 @@ from matplotlib import pyplot as plt
 # louvain), ce qui permet de copier ce fichier 3 fois pour le benchmark
 # sans rien modifier dedans. Par defaut : kmedoids.
 # =====================================================================
-
 
 AFFICHER_CLUSTERS = False  # True pour afficher la taille des clusters
 
@@ -115,159 +113,60 @@ def chemin(prec, origine, arrivee):
     resultat.reverse()
     return resultat
 
+
 # =====================================================================
-# CLUSTERING 3 : Louvain (maximisation de la modularite)
-# Similarite entre 2 noeuds voisins = 1 / poids (poids fort = loin)
+# CLUSTERING 2 : k-medoids sur les plus courts chemins du graphe
 # =====================================================================
 
-def _louvain_niveau(adj):
-    """Phase 1 : deplacements locaux. Renvoie (communaute, ameliore)."""
-    n = len(adj)
-    deg = [sum(a.values()) for a in adj]
-    m2 = sum(deg)
-
-    comm = list(range(n))
-
-    if m2 == 0:
-        return comm, False
-
-    tot = deg[:]
-    ameliore = False
-
-    for _ in range(100):
-        bouge = False
-
-        for i in range(n):
-            ci = comm[i]
-
-            liens = {}
-            for j, w in adj[i].items():
-                if j != i:
-                    liens[comm[j]] = liens.get(comm[j], 0.0) + w
-
-            tot[ci] -= deg[i]
-
-            meilleur = ci
-            meilleur_gain = liens.get(ci, 0.0) - tot[ci] * deg[i] / m2
-
-            for c, w in liens.items():
-                gain = w - tot[c] * deg[i] / m2
-                if gain > meilleur_gain + 1e-12:
-                    meilleur = c
-                    meilleur_gain = gain
-
-            tot[meilleur] += deg[i]
-
-            if meilleur != ci:
-                comm[i] = meilleur
-                bouge = True
-                ameliore = True
-
-        if not bouge:
-            break
-
-    return comm, ameliore
-
-
-def _louvain(adj):
-    """Louvain complet. Renvoie, pour chaque noeud, son numero de
-    communaute."""
-    membre = list(range(len(adj)))
-
-    while True:
-        comm, ameliore = _louvain_niveau(adj)
-
-        if not ameliore:
-            break
-
-        # renumerotation
-        ids = {}
-        for c in comm:
-            ids.setdefault(c, len(ids))
-        comm = [ids[c] for c in comm]
-
-        membre = [comm[m] for m in membre]
-
-        # phase 2 : agregation des communautes en super-noeuds
-        nouveau = [{} for _ in range(len(ids))]
-        for i, a in enumerate(adj):
-            for j, w in a.items():
-                ci, cj = comm[i], comm[j]
-                nouveau[ci][cj] = nouveau[ci].get(cj, 0.0) + w
-        adj = nouveau
-
-    return membre
-
-
-def clusteriser_louvain(noeuds, k, dist, depart=None):
+def clusteriser_kmedoids(noeuds, k, dist, depart=None):
     noeuds = sorted(noeuds, key=lambda n: n.id)
 
     if k >= len(noeuds):
         return [{n} for n in noeuds]
 
-    indice = {n: i for i, n in enumerate(noeuds)}
-    adj = [{} for _ in noeuds]
+    # init deterministe : le noeud le plus central, puis le plus eloigne
+    # de tous les medoides deja choisis
+    premier = min(
+        noeuds,
+        key=lambda n: (sum(dist[n][m] for m in noeuds), n.id)
+    )
+    medoides = [premier]
 
-    for n in noeuds:
-        for l in n.liaisons:
-            if l.cible is n or l.cible not in indice:
-                continue
+    while len(medoides) < k:
+        suivant = max(
+            (n for n in noeuds if n not in medoides),
+            key=lambda n: (min(dist[n][m] for m in medoides), -n.id)
+        )
+        medoides.append(suivant)
 
-            i, j = indice[n], indice[l.cible]
-            w = 1.0 / max(l.poids, 1e-9)
-            w = max(w, adj[i].get(j, 0.0))
-            adj[i][j] = w
-            adj[j][i] = w
+    groupes = []
 
-    membre = _louvain(adj)
+    for _ in range(100):
+        # affectation au medoide le plus proche
+        groupes = [set() for _ in medoides]
 
-    communautes = {}
-    for i, c in enumerate(membre):
-        communautes.setdefault(c, set()).add(i)
-    groupes = list(communautes.values())
-
-    # Louvain ne fixe pas k : on ajuste pour avoir 1 cluster par agent
-    # trop de communautes -> on fusionne la plus petite avec sa voisine
-    # la mieux connectee
-    while len(groupes) > k:
-        petit = min(range(len(groupes)), key=lambda g: len(groupes[g]))
-        proprietaire = {
-            i: g for g, s in enumerate(groupes) for i in s
-        }
-
-        liens = {}
-        for i in groupes[petit]:
-            for j, w in adj[i].items():
-                g = proprietaire[j]
-                if g != petit:
-                    liens[g] = liens.get(g, 0.0) + w
-
-        if liens:
-            cible = max(liens, key=lambda g: (liens[g], -g))
-        else:
-            cible = max(
-                (g for g in range(len(groupes)) if g != petit),
-                key=lambda g: len(groupes[g])
+        for n in noeuds:
+            i = min(
+                range(len(medoides)),
+                key=lambda j: (dist[n][medoides[j]], j)
             )
+            groupes[i].add(n)
 
-        groupes[cible] |= groupes[petit]
-        del groupes[petit]
+        # nouveau medoide = membre qui minimise la somme des distances
+        nouveaux = [
+            min(
+                sorted(g, key=lambda n: n.id),
+                key=lambda c: sum(dist[c][m] for m in g)
+            )
+            for g in groupes
+        ]
 
-    # pas assez de communautes -> on coupe la plus grande en 2 (k-medoids)
-    """while len(groupes) < k:
-        gros = max(range(len(groupes)), key=lambda g: len(groupes[g]))
-
-        if len(groupes[gros]) < 2:
+        if nouveaux == medoides:
             break
 
-        membres = [noeuds[i] for i in sorted(groupes[gros])]
-        moities = clusteriser_kmedoids(membres, 2, dist)
+        medoides = nouveaux
 
-        groupes[gros] = {indice[n] for n in moities[0]}
-        groupes.append({indice[n] for n in moities[1]})"""
-
-    return [{noeuds[i] for i in g} for g in groupes]
-
+    return groupes
 
 
 
@@ -362,13 +261,13 @@ def initialisation(agents):
             print("attention : plus d'agent que de noeud")
 
         # 1. clustering (seule etape qui change selon l'algo)
-        groupes = clusteriser_louvain(
+        groupes = clusteriser_kmedoids(
             noeuds, k, dist, agents_comp[0].noeud_actuel
         )
 
         if AFFICHER_CLUSTERS:
             print(
-                "clusteriser_louvain : tailles des clusters :",
+                "clusteriser_kmedoids : tailles des clusters :",
                 sorted(len(g) for g in groupes)
             )
 
@@ -399,13 +298,7 @@ def initialisation(agents):
                 objectifs_agents[agent.id] = 1 if len(circuit) > 1 else 0
 
                 # tp au depart du circuit
-                agent.noeud_actuel = circuit[0]
-                agent.x = circuit[0].x
-                agent.y = circuit[0].y
-                agent.destination = None
-                agent.noeud_depart_trajet = circuit[0]
-                agent.temps_trajet_total = 0.0
-                agent.temps_trajet_ecoule = 0.0
+                agent.set_position_depart(circuit[0])
 
 
 def _doit_initialiser(agents):
@@ -496,11 +389,4 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     objectifs_agents[agent.id] = idx
 
-    agent.destination = cible
-    agent.noeud_depart_trajet = noeud_actuel
-    agent.temps_trajet_total = (
-        liaison_trouvee.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liaison_trouvee)

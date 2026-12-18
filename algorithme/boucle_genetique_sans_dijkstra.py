@@ -1,5 +1,4 @@
 from collections import deque
-import heapq
 import random
 import time
 
@@ -13,10 +12,9 @@ NB_ELITES = 2
 TAILLE_TOURNOI = 3
 MAX_MUTATIONS = 2            # nb max de mutations appliquées à un enfant
 ESSAIS_MUTATION = 10         # essais pour obtenir une mutation valide
-PATIENCE = 120               # arrêt d'un run sans amélioration pendant N générations
-BRUIT_INIT = 0.1             # proba de ne pas prendre le plus proche voisin à l'init
+PATIENCE = 120                # arrêt d'un run sans amélioration pendant N générations
+BRUIT_INIT = 0.1             # proba de choisir un voisin au hasard dans la marche initiale
 PORTEE_ECHANGE = 3           # écart max (en positions) entre 2 noeuds échangés
-PENALITE_INACCESSIBLE = 1e6  # coût d'un saut entre 2 noeuds non reliés
 TEMPS_MAX = None             # limite de temps totale en secondes (None = aucune)
 AFFICHER_PROGRES = False
 SEED = None                  # un entier pour des résultats reproductibles
@@ -28,8 +26,6 @@ POIDS_MUTATIONS = {
     "division": 0.20,        # coupe une boucle en deux
     "fusion": 0.10,          # recolle deux boucles
 }
-
-INF = float("inf")
 
 # circuit de patrouille par id d'agent
 circuits_agents = {}
@@ -59,122 +55,179 @@ def _memoriser(individu, score, run):
 
 
 # ------------------------------------------------------------------
-# dijkstra (calculé une seule fois)
-# ------------------------------------------------------------------
-def _dijkstra_tous(adj):
-    """Plus courts chemins entre toutes les paires de noeuds (indices)."""
-    n = len(adj)
-    dist = []
-    prec = []
-
-    for source in range(n):
-        d = [INF] * n
-        p = [None] * n
-        d[source] = 0.0
-        tas = [(0.0, source)]
-
-        while tas:
-            cout, u = heapq.heappop(tas)
-
-            if cout > d[u]:
-                continue
-
-            for v, poids in adj[u]:
-                nc = cout + poids
-
-                if nc < d[v]:
-                    d[v] = nc
-                    p[v] = u
-                    heapq.heappush(tas, (nc, v))
-
-        dist.append(d)
-        prec.append(p)
-
-    return dist, prec
-
-
-# ------------------------------------------------------------------
 # évaluation
 # ------------------------------------------------------------------
-def _longueur_boucle(b, D):
+def _info_boucle(b, P):
+    """
+    Retourne (longueur, multi).
+    multi vaut None si un noeud n'est visité qu'une fois par la boucle : dans ce
+    cas l'idleness de la boucle avec m agents est exactement L / m.
+    Sinon (tous les noeuds visités plusieurs fois) multi contient les positions
+    cumulées de chaque noeud, pour calculer l'écart réel.
+    """
     n = len(b)
 
-    if n <= 1:
-        return 0.0
+    if n == 1:
+        return (0.0, None)
 
-    total = 0.0
+    cumul = 0.0
+    positions = {}
 
-    for i in range(n):
-        d = D[b[i]][b[(i + 1) % n]]
-        total += d if d != INF else PENALITE_INACCESSIBLE
+    for i, x in enumerate(b):
+        positions.setdefault(x, []).append(cumul)
+        cumul += P[x][b[(i + 1) % n]]
 
-    return total
+    if any(len(v) == 1 for v in positions.values()):
+        return (cumul, None)
+
+    return (cumul, list(positions.values()))
 
 
-def _repartir_agents(longueurs, nb_agents):
+def _cout_boucle(info, m):
+    """Idleness max d'une boucle parcourue par m agents espacés régulièrement."""
+    longueur, multi = info
+    s = longueur / m
+
+    if multi is None or s <= 0:
+        return s
+
+    pire = 0.0
+
+    for visites in multi:
+        # on replie les passages modulo l'espacement entre agents
+        f = sorted(p % s for p in visites)
+        ecart = f[0] + s - f[-1]
+
+        for k in range(len(f) - 1):
+            ecart = max(ecart, f[k + 1] - f[k])
+
+        pire = max(pire, ecart)
+
+    return pire
+
+
+def _repartir_agents(infos, nb_agents):
     """
     Au moins 1 agent par boucle, puis chaque agent supplémentaire va à la
-    boucle dont l'idleness (L / m) est la plus grande : optimal pour minimiser
-    un max. Retourne (agents par boucle, coût de chaque boucle).
+    boucle dont l'idleness est la plus grande (optimal pour minimiser un max).
+    Retourne (agents par boucle, coût de chaque boucle).
     """
-    k = len(longueurs)
+    k = len(infos)
     m = [1] * k
-    couts = list(longueurs)
+    couts = [_cout_boucle(infos[i], 1) for i in range(k)]
 
     for _ in range(nb_agents - k):
         i = max(range(k), key=couts.__getitem__)
         m[i] += 1
-        couts[i] = longueurs[i] / m[i]
+        couts[i] = _cout_boucle(infos[i], m[i])
 
     return m, couts
 
 
-def _evaluer(individu, D, nb_agents):
+def _evaluer(individu, P, nb_agents):
     """
     Score = coûts des boucles triés par ordre décroissant (comparaison
     lexicographique) : on minimise d'abord le max, puis le 2e max, etc.
     Ça évite les plateaux d'un simple max.
     """
-    longueurs = [_longueur_boucle(b, D) for b in individu]
-    _, couts = _repartir_agents(longueurs, nb_agents)
+    infos = [_info_boucle(b, P) for b in individu]
+    _, couts = _repartir_agents(infos, nb_agents)
     return tuple(sorted(couts, reverse=True))
 
 
-def _valide(individu, nb_agents):
-    """Avec Dijkstra toute permutation est réalisable : on vérifie seulement
-    le nombre de boucles et l'absence de boucle vide."""
-    return 0 < len(individu) <= nb_agents and all(individu)
+# ------------------------------------------------------------------
+# validité
+# ------------------------------------------------------------------
+def _valide(individu, P, nb_agents):
+    """Chaque boucle doit être une marche fermée réelle. La couverture de tous
+    les noeuds est conservée par construction par toutes les mutations."""
+    if not individu or len(individu) > nb_agents:
+        return False
+
+    for b in individu:
+        n = len(b)
+
+        if n == 0:
+            return False
+
+        if n >= 2:
+            for i in range(n):
+                if b[(i + 1) % n] not in P[b[i]]:
+                    return False
+
+    return True
 
 
 # ------------------------------------------------------------------
-# tour initial (plus proche voisin, avec un peu de hasard)
+# marche initiale (plus proche voisin sur le graphe)
 # ------------------------------------------------------------------
-def _tour_initial(N, D):
-    courant = random.randrange(N)
-    restants = set(range(N))
-    restants.remove(courant)
-    tour = [courant]
+def _bfs(source, P, est_cible):
+    """Plus court chemin (en nombre de liaisons) vers le premier noeud accepté."""
+    prec = {source: None}
+    file = deque([source])
 
-    while restants:
-        classes = sorted(restants, key=lambda v: D[courant][v])
+    while file:
+        u = file.popleft()
 
-        if len(classes) > 1 and random.random() < BRUIT_INIT:
-            suivant = random.choice(classes[:3])
+        for v in P[u]:
+            if v not in prec:
+                prec[v] = u
+
+                if est_cible(v):
+                    chemin = [v]
+
+                    while prec[chemin[-1]] is not None:
+                        chemin.append(prec[chemin[-1]])
+
+                    return chemin[::-1]
+
+                file.append(v)
+
+    return None
+
+
+def _marche_initiale(N, P):
+    """Marche fermée couvrant tous les noeuds : voisin non visité le plus proche,
+    avec un peu de hasard. En cul-de-sac, on revient par BFS vers un noeud libre."""
+    depart = random.randrange(N)
+    visite = {depart}
+    marche = [depart]
+    courant = depart
+
+    while len(visite) < N:
+        libres = [v for v in P[courant] if v not in visite]
+
+        if libres:
+            if random.random() < BRUIT_INIT:
+                suivant = random.choice(libres)
+            else:
+                suivant = min(libres, key=P[courant].get)
+
+            chemin = [courant, suivant]
         else:
-            suivant = classes[0]
+            chemin = _bfs(courant, P, lambda v: v not in visite)
 
-        tour.append(suivant)
-        restants.remove(suivant)
-        courant = suivant
+            if chemin is None:
+                break
 
-    return tour
+        marche.extend(chemin[1:])
+        visite.update(chemin)
+        courant = chemin[-1]
+
+    if courant != depart:
+        retour = _bfs(courant, P, lambda v: v == depart)
+
+        if retour is not None:
+            marche.extend(retour[1:-1])
+
+    return marche
 
 
 # ------------------------------------------------------------------
-# mutations
+# mutations (uniquement des mouvements réels sur le graphe)
 # ------------------------------------------------------------------
-def _muter(individu, nb_agents):
-    """Retourne un nouvel individu, ou None si la mutation n'a pas pu s'appliquer."""
+def _muter(individu, P, nb_agents):
+    """Retourne un nouvel individu valide, ou None si la mutation a échoué."""
     type_mut = random.choices(
         list(POIDS_MUTATIONS.keys()),
         weights=list(POIDS_MUTATIONS.values())
@@ -191,6 +244,10 @@ def _muter(individu, nb_agents):
 
         i = random.randrange(n)
         j = (i + random.randint(1, min(PORTEE_ECHANGE, n - 1))) % n
+
+        if a[i] == a[j]:
+            return None
+
         a[i], a[j] = a[j], a[i]
 
     elif type_mut == "inversion":
@@ -200,8 +257,19 @@ def _muter(individu, nb_agents):
         if n < 3:
             return None
 
-        i = random.randrange(n - 1)
-        j = random.randrange(i + 1, n)
+        i = random.randrange(n)
+        prec = a[i - 1]
+
+        # on ne garde que les fins de segment dont les 2 nouvelles liaisons existent
+        candidats = [
+            j for j in range(i + 1, n)
+            if a[j] in P[prec] and a[(j + 1) % n] in P[a[i]]
+        ]
+
+        if not candidats:
+            return None
+
+        j = random.choice(candidats)
         a[i:j + 1] = a[i:j + 1][::-1]
 
     elif type_mut == "deplacement":
@@ -216,15 +284,37 @@ def _muter(individu, nb_agents):
         i = random.randrange(n)
         a = a[i:] + a[:i]
         seg = a[:longueur]
-        nouveau[ia] = a[longueur:]
+        reste = a[longueur:]
 
-        w = random.randrange(len(nouveau))
-        pos = random.randint(0, len(nouveau[w]))
+        # la boucle restante doit rester fermée
+        if len(reste) >= 2 and reste[0] not in P[reste[-1]]:
+            return None
 
-        if random.random() < 0.5:
-            seg = seg[::-1]
+        nouveau[ia] = reste
+        candidats = []
 
-        nouveau[w][pos:pos] = seg
+        for w, b in enumerate(nouveau):
+            nb = len(b)
+
+            for k in range(nb):
+                x = b[k]
+                y = b[(k + 1) % nb]
+
+                # on exclut la remise à la place d'origine
+                if (
+                    seg[0] in P[x] and y in P[seg[-1]]
+                    and not (w == ia and k == nb - 1)
+                ):
+                    candidats.append((w, k, False))
+
+                if longueur > 1 and seg[-1] in P[x] and y in P[seg[0]]:
+                    candidats.append((w, k, True))
+
+        if not candidats:
+            return None
+
+        w, k, inverse = random.choice(candidats)
+        nouveau[w][k + 1:k + 1] = seg[::-1] if inverse else seg
 
     elif type_mut == "division":
         if len(nouveau) >= nb_agents:
@@ -239,7 +329,18 @@ def _muter(individu, nb_agents):
 
         p = random.randrange(n)
         a = a[p:] + a[:p]
-        q = random.randint(1, n - 1)
+
+        # deux arcs a[:q] et a[q:], chacun doit pouvoir se refermer
+        candidats = [
+            q for q in range(1, n)
+            if (q == 1 or a[0] in P[a[q - 1]])
+            and (q == n - 1 or a[q] in P[a[-1]])
+        ]
+
+        if not candidats:
+            return None
+
+        q = random.choice(candidats)
         nouveau[ia] = a[:q]
         nouveau.append(a[q:])
 
@@ -250,30 +351,47 @@ def _muter(individu, nb_agents):
         ia, ib = random.sample(range(len(nouveau)), 2)
         a = nouveau[ia]
         b = nouveau[ib]
-        i = random.randint(0, len(a))
-        j = random.randrange(len(b))
-        a[i:i] = b[j:] + b[:j]
+        i = random.randrange(len(a))
+        suiv = a[(i + 1) % len(a)]
+
+        # on insère b (entrée en j) entre a[i] et son suivant
+        candidats = [
+            j for j in range(len(b))
+            if b[j] in P[a[i]] and suiv in P[b[j - 1]]
+        ]
+
+        if not candidats:
+            return None
+
+        j = random.choice(candidats)
+        nouveau[ia] = a[:i + 1] + b[j:] + b[:j] + a[i + 1:]
         del nouveau[ib]
 
-    return nouveau if _valide(nouveau, nb_agents) else None
+    return nouveau if _valide(nouveau, P, nb_agents) else None
 
 
 # ------------------------------------------------------------------
 # un run de l'algo génétique
 # ------------------------------------------------------------------
-def _evolution(N, D, nb_agents, run, t_fin):
-    population = [[_tour_initial(N, D)] for _ in range(TAILLE_POPULATION)]
-    scores = [_evaluer(ind, D, nb_agents) for ind in population]
+def _evolution(N, P, nb_agents, run, t_fin):
+    population = []
+
+    for _ in range(TAILLE_POPULATION):
+        marche = _marche_initiale(N, P)
+
+        if len(set(marche)) == N and _valide([marche], P, nb_agents):
+            population.append([marche])
+
+    if not population:
+        return False
+
+    scores = [_evaluer(ind, P, nb_agents) for ind in population]
     meilleur_local = None
     sans_amelioration = 0
-    historique_idleness = []
 
     for generation in range(NB_GENERATIONS):
-        time_gen = time.time()
-        print("Time start generation", generation, time_gen)
         ordre = sorted(range(len(population)), key=scores.__getitem__)
         tete = ordre[0]
-        historique_idleness.append(scores[tete][0])
 
         if meilleur_local is None or scores[tete] < meilleur_local:
             meilleur_local = scores[tete]
@@ -299,9 +417,7 @@ def _evolution(N, D, nb_agents, run, t_fin):
         nouvelle_pop = [[b[:] for b in population[k]] for k in ordre[:NB_ELITES]]
         nouveaux_scores = [scores[k] for k in ordre[:NB_ELITES]]
 
-        print("Time while", generation, time.time() - time_gen)
         while len(nouvelle_pop) < TAILLE_POPULATION:
-            # sélection par tournoi
             candidats = random.sample(
                 range(len(population)),
                 min(TAILLE_TOURNOI, len(population))
@@ -311,45 +427,22 @@ def _evolution(N, D, nb_agents, run, t_fin):
 
             for _ in range(random.randint(1, MAX_MUTATIONS)):
                 for _ in range(ESSAIS_MUTATION):
-                    resultat = _muter(enfant, nb_agents)
+                    resultat = _muter(enfant, P, nb_agents)
 
                     if resultat is not None:
                         enfant = resultat
                         break
 
             nouvelle_pop.append(enfant)
-            nouveaux_scores.append(_evaluer(enfant, D, nb_agents))
-            print("Time end generation", generation, time.time() - time_gen)
+            nouveaux_scores.append(_evaluer(enfant, P, nb_agents))
 
         population = nouvelle_pop
         scores = nouveaux_scores
-    else:
-        # La boucle a aussi produit la génération suivant la dernière itération.
-        historique_idleness.append(min(scores)[0])
 
     # dernière génération
     k = min(range(len(population)), key=scores.__getitem__)
     _memoriser(population[k], scores[k], run)
-    return historique_idleness
-
-
-def _afficher_historique_idleness(historiques):
-    import matplotlib.pyplot as plt
-
-    for run, historique in enumerate(historiques):
-        plt.plot(
-            range(len(historique)),
-            historique,
-            label=f"Run {run}"
-        )
-
-    plt.title("Evolution de l'idleness maximale estimee")
-    plt.xlabel("Generation")
-    plt.ylabel("Idleness maximale estimee")
-    plt.grid(True)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+    return True
 
 
 # ------------------------------------------------------------------
@@ -420,112 +513,67 @@ def initialisation(agents):
 
         P.append(d)
 
-    # 3. plus courts chemins entre toutes les paires de noeuds
-    adj = [list(d.items()) for d in P]
-    D, precedent = _dijkstra_tous(adj)
-
-    # 4. algo génétique avec redémarrages, la mémoire garde le meilleur
+    # 3. algo génétique avec redémarrages, la mémoire garde le meilleur
     t_fin = time.time() + TEMPS_MAX if TEMPS_MAX is not None else None
-    historiques_idleness = []
 
     for run in range(NB_REDEMARRAGES):
-        if AFFICHER_PROGRES:
-            historiques_idleness.append(
-                _evolution(N, D, nb_agents, run, t_fin)
-            )
-        else:
-            _evolution(N, D, nb_agents, run, t_fin)
+        _evolution(N, P, nb_agents, run, t_fin)
 
         if t_fin is not None and time.time() > t_fin:
             break
 
-    if AFFICHER_PROGRES:
-        _afficher_historique_idleness(historiques_idleness)
-
     boucles = memoire["boucles"]
 
     if boucles is None:
-        print("erreur : aucune solution trouvee")
+        print(
+            "erreur : aucune marche fermée valide trouvée "
+            "(graphe non fortement connexe ?)"
+        )
         initialise = True
         return
 
-    longueurs = [_longueur_boucle(b, D) for b in boucles]
-    repartition, couts = _repartir_agents(longueurs, nb_agents)
+    infos = [_info_boucle(b, P) for b in boucles]
+    repartition, couts = _repartir_agents(infos, nb_agents)
 
     print(
         f"[patrouille] idleness max estimee = {max(couts):.2f} "
         f"(run {memoire['run']}) | {len(boucles)} boucle(s) | "
-        f"longueurs = {[round(x, 1) for x in longueurs]} | "
+        f"longueurs = {[round(i[0], 1) for i in infos]} | "
         f"agents = {repartition}"
     )
 
-    # 5. reconstruction des vrais circuits (liste de noeuds consécutifs reliés)
-    def chemin_reel(o, a):
-        chemin = [a]
-        courant = a
-
-        while courant != o:
-            courant = precedent[o][courant]
-
-            if courant is None:
-                return [o, a]      # inaccessible (signalé plus bas)
-
-            chemin.append(courant)
-
-        chemin.reverse()
-        return chemin
-
-    def developper(boucle):
-        if len(boucle) == 1:
-            return [noeuds[boucle[0]]]
-
-        parcours = [boucle[0]]
-
-        for i in range(len(boucle)):
-            o = boucle[i]
-            a = boucle[(i + 1) % len(boucle)]
-            parcours.extend(chemin_reel(o, a)[1:])
-
-        return [noeuds[i] for i in parcours]
-
-    # 6. placement régulier des agents sur chaque boucle
+    # 4. placement régulier des agents sur chaque boucle
     liste_agents = list(agents)
     pos_agent = 0
 
-    for i_boucle, boucle in enumerate(boucles):
-        circuit = developper(boucle)
+    for i_boucle, b in enumerate(boucles):
+        n = len(b)
 
-        # vérification de la validité du circuit
-        for i in range(len(circuit) - 1):
-            if not any(l.cible == circuit[i + 1] for l in circuit[i].liaisons):
-                print(
-                    f"erreur circuit : "
-                    f"{circuit[i].id} -> {circuit[i + 1].id} "
-                    f"pas une liaison valide"
-                )
+        # circuit fermé : le premier noeud est répété à la fin
+        if n == 1:
+            circuit = [noeuds[b[0]]]
+            cumul = [0.0]
+            longueur = 0.0
+        else:
+            circuit = [noeuds[i] for i in b] + [noeuds[b[0]]]
+            cumul = [0.0]
 
-        # distance cumulée le long du circuit
-        cumul = [0.0]
+            for k in range(n):
+                cumul.append(cumul[-1] + P[b[k]][b[(k + 1) % n]])
 
-        for i in range(len(circuit) - 1):
-            w = P[index[circuit[i]]].get(index[circuit[i + 1]])
-            cumul.append(cumul[-1] + (w if w is not None else 0.0))
+            longueur = cumul[-1]
 
-        longueur = cumul[-1]
         m = repartition[i_boucle]
 
         for j in range(m):
             agent = liste_agents[pos_agent]
             pos_agent += 1
 
-            if len(circuit) < 2:
+            if n == 1:
                 p, idx = 0, 0
             else:
                 cible = j * longueur / m
-                p = min(
-                    range(len(circuit) - 1),
-                    key=lambda k: abs(cumul[k] - cible)
-                )
+                p = min(range(n), key=lambda k: abs(cumul[k] - cible))
                 idx = p + 1
 
             circuits_agents[agent.id] = circuit
@@ -533,18 +581,14 @@ def initialisation(agents):
 
             # tp à la position espacée sur la boucle
             noeud = circuit[p]
-            agent.noeud_actuel = noeud
-            agent.x = noeud.x
-            agent.y = noeud.y
-            agent.destination = None
-            agent.noeud_depart_trajet = noeud
-            agent.temps_trajet_total = 0.0
-            agent.temps_trajet_ecoule = 0.0
+            agent.set_position_depart(noeud)
 
-        for i in boucle:
-            clusters_noeuds[noeuds[i]] = i_boucle
+        for i in b:
+            clusters_noeuds.setdefault(noeuds[i], i_boucle)
 
     initialise = True
+
+
 
 def choisir_destination(agent, agents, TEMPS_SIMULATION):
     global initialise
@@ -620,11 +664,4 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     objectifs_agents[agent.id] = idx
 
-    agent.destination = cible
-    agent.noeud_depart_trajet = noeud_actuel
-    agent.temps_trajet_total = (
-        liaison_trouvee.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liaison_trouvee)

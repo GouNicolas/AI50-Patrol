@@ -328,14 +328,9 @@ def initialisation(ag_lst):
         obj_ag[agent.id] = 1 if len(circ) > 1 else 0
 
         if agent.noeud_actuel not in circ:
-            agent.noeud_actuel = circ[0]
-            agent.x = circ[0].x
-            agent.y = circ[0].y
-
-        agent.destination = None
-        agent.noeud_depart_trajet = agent.noeud_actuel
-        agent.temps_trajet_total = 0.0
-        agent.temps_trajet_ecoule = 0.0
+            agent.set_position_depart(circ[0])
+        else:
+            agent.set_position_depart(agent.noeud_actuel)
 
     cl_nd = prop.copy()
     init_ok = True
@@ -428,11 +423,4 @@ def choisir_destination(agent, ag_lst, TEMPS_SIMULATION):
             return
 
     obj_ag[agent.id] = idx
-    agent.destination = cib
-    agent.noeud_depart_trajet = nd_act
-    agent.temps_trajet_total = (
-        liai_trv.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liai_trv)

@@ -121,6 +121,9 @@ def _longueur(t, D):
         d = D[t[i]][t[(i + 1) % n]]
         total += d if d != INF else PENALITE_INACCESSIBLE
 
+    # ne correspond pas forcement au max idleness, approximation suffisament proche
+    # pas egal a la vrai eval, sert a ordonner les experiences. 
+
     return total
 
 
@@ -694,7 +697,7 @@ def _enfant(parent, D, nb_agents):
 # un run : population initiale issue du clustering, puis évolution
 # ------------------------------------------------------------------
 def _evolution(N, P, D, nb_agents, run, t_fin, methodes, emb, cache):
-    print("Time start evolution", time.time() - start_time)
+    #print("Time start evolution", time.time() - start_time)
     partitions = _partitions(N, P, D, nb_agents, methodes, emb)
     population = [
         _individu_depuis_partition(g, D, nb_agents, cache)
@@ -716,7 +719,7 @@ def _evolution(N, P, D, nb_agents, run, t_fin, methodes, emb, cache):
 
     for generation in range(NB_GENERATIONS):
         time_gen = time.time()
-        print("Time start generation",generation, time_gen - start_time)
+        #print("Time start generation",generation, time_gen - start_time)
 
         population.sort(key=lambda i: i.score)
         tete = population[0]
@@ -763,11 +766,11 @@ def _evolution(N, P, D, nb_agents, run, t_fin, methodes, emb, cache):
                         break
             nouvelle.append(enfant)
 
-        print("Time end generation", generation, time.time() - time_gen)
+        #print("Time end generation", generation, time.time() - time_gen)
         population = nouvelle
 
     _memoriser(min(population, key=lambda i: i.score), run)
-    print("Time end evolution", time.time() - start_time)
+    #print("Time end evolution", time.time() - start_time)
     return score_init
 
 
@@ -775,7 +778,7 @@ def _evolution(N, P, D, nb_agents, run, t_fin, methodes, emb, cache):
 # initialisation
 # ------------------------------------------------------------------
 def initialisation(agents):
-    print("Time start initialisation", time.time() - start_time)
+    #print("Time start initialisation", time.time() - start_time)
     global circuits_agents, objectifs_agents
     global clusters_noeuds, initialise
 
@@ -960,13 +963,7 @@ def initialisation(agents):
 
             # tp à la position espacée sur la boucle
             noeud = circuit[p]
-            agent.noeud_actuel = noeud
-            agent.x = noeud.x
-            agent.y = noeud.y
-            agent.destination = None
-            agent.noeud_depart_trajet = noeud
-            agent.temps_trajet_total = 0.0
-            agent.temps_trajet_ecoule = 0.0
+            agent.set_position_depart(noeud)
 
         for i in boucle:
             clusters_noeuds[noeuds[i]] = i_boucle
@@ -1049,11 +1046,4 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     objectifs_agents[agent.id] = idx
 
-    agent.destination = cible
-    agent.noeud_depart_trajet = noeud_actuel
-    agent.temps_trajet_total = (
-        liaison_trouvee.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liaison_trouvee)

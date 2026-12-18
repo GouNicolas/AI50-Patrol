@@ -187,21 +187,12 @@ def initialisation(agents):
         objectifs_agents[agent.id] = (j + 1) % n_etapes
 
         # positionnement direct sur l'arête entre u et v
-        agent.noeud_actuel = u
-        agent.noeud_depart_trajet = u
-        agent.destination = v
-
         liaison_exacte = next((l for l in u.liaisons if l.cible == v), None)
-        poids_reel = liaison_exacte.poids if liaison_exacte else poids
-
-        agent.temps_trajet_total = (
-            poids_reel / agent.vitesse
-            if agent.vitesse > 0
-            else float("inf")
-        )
-        agent.temps_trajet_ecoule = ratio * agent.temps_trajet_total
-        agent.x = u.x + (v.x - u.x) * ratio
-        agent.y = u.y + (v.y - u.y) * ratio
+        if liaison_exacte is not None:
+            agent.set_position_depart(u, liaison_exacte, ratio)
+        else:
+            # pas d'arete u -> v (cas degenere) : on pose l'agent sur u
+            agent.set_position_depart(u)
 
     initialise = True
 
@@ -277,11 +268,4 @@ def choisir_destination(agent, agents, TEMPS_SIMULATION):
 
     objectifs_agents[agent.id] = (idx + 1) % nb_etapes
 
-    agent.destination = cible
-    agent.noeud_depart_trajet = noeud_actuel
-    agent.temps_trajet_total = (
-        liaison_trouvee.poids / agent.vitesse
-        if agent.vitesse > 0
-        else float("inf")
-    )
-    agent.temps_trajet_ecoule = 0.0
+    agent.partir_vers(liaison_trouvee)
